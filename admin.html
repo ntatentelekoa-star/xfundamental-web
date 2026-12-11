@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>X Fundamental – Admin</title><link rel="stylesheet" href="/style.css"></head><body><div class="wrap">
+<h1>Admin</h1><p class="sub">Create unlimited license keys and publish upcoming events.</p>
+<div class="card" id="login"><h2>Admin password</h2><div class="row"><input id="pw" type="password"><button id="lg">Login</button></div><div class="err" id="lerr"></div></div>
+<div id="panel" hidden>
+<div class="card"><h2>Generate license keys</h2><div class="row"><input id="label" placeholder="Customer name / note"><input id="days" type="number" min="0" placeholder="Valid days (blank = forever)"><input id="count" type="number" min="1" max="500" value="1"><button id="mk">Generate</button></div>
+<pre id="made" class="mut small" style="white-space:pre-wrap;user-select:all"></pre></div>
+<div class="card"><h2>Publish upcoming event</h2><div class="row"><select id="tag"><option>NFP</option><option>CPI</option><option>PPI</option><option>FOMC</option></select>
+<input id="time" type="datetime-local"><input id="fc" type="number" step="any" placeholder="Forecast"><input id="pv" type="number" step="any" placeholder="Previous"><input id="unit" placeholder="Unit (%, K)" style="max-width:110px"><button id="ae">Add</button></div>
+<div class="mut small">Time is in your browser's local timezone. Higher forecast than previous = USD bullish = Gold bearish.</div><div class="tbl"><table id="evs"></table></div></div>
+<div class="card"><h2>License keys</h2><div class="tbl"><table id="keys"></table></div></div></div>
+<script>
+const $=id=>document.getElementById(id);let PW=sessionStorage.getItem('xfe_pw')||'';
+const h=(t,x)=>{const e=document.createElement(t);if(x!==undefined)e.textContent=x;return e};
+async function api(m,u,b){const r=await fetch('/api/admin'+u,{method:m,headers:{'Content-Type':'application/json','x-admin-password':PW},body:b?JSON.stringify(b):undefined});
+ const d=await r.json();if(!r.ok)throw new Error(d.error||'Error');return d}
+const btn=(t,f)=>{const b=h('button',t);b.className='ghost';b.onclick=f;return b};
+const row=(t,cells)=>{const r=h('tr');cells.forEach(c=>{const d=h('td');c instanceof Node?d.append(c):d.textContent=c;r.append(d)});t.append(r)};
+const dt=v=>v?new Date(v).toLocaleString():'—';
+async function load(){
+ const ks=await api('GET','/keys'),t=$('keys');t.replaceChildren();row(t,['Key','Note','Expires','Uses','Status','']);
+ ks.forEach(k=>{const kc=h('code',k.key);const st=k.revoked?'Revoked':(k.expires&&k.expires<Date.now()?'Expired':'Active');const a=h('span');
+  a.append(btn('Copy',()=>navigator.clipboard.writeText(k.key)),' ',btn(k.revoked?'Restore':'Revoke',async()=>{await api('PATCH','/keys/'+k.key,{revoked:!k.revoked});load()}),' ',
+   btn('Delete',async()=>{if(confirm('Delete this key?')){await api('DELETE','/keys/'+k.key);load()}}));row(t,[kc,k.label||'',k.expires?dt(k.expires):'Never',k.uses||0,st,a])});
+ const es=await api('GET','/events'),e=$('evs');e.replaceChildren();row(e,['Event','Time','Forecast','Previous','']);
+ es.forEach(v=>row(e,[v.tag,dt(v.time),v.forecast===null?'n/a':v.forecast+v.unit,v.previous===null?'n/a':v.previous+v.unit,btn('Remove',async()=>{await api('DELETE','/events/'+v.id);load()})]))}
+async function login(){try{PW=$('pw').value||PW;await api('POST','/check');sessionStorage.setItem('xfe_pw',PW);$('login').hidden=true;$('panel').hidden=false;load()}
+ catch(e){$('lerr').textContent=e.message}}
+$('lg').onclick=login;$('pw').onkeydown=e=>e.key==='Enter'&&login();
+$('mk').onclick=async()=>{try{const d=await api('POST','/keys',{label:$('label').value,days:$('days').value,count:$('count').value});$('made').textContent=d.made.join('\n');load()}catch(e){alert(e.message)}};
+$('ae').onclick=async()=>{try{await api('POST','/events',{tag:$('tag').value,time:new Date($('time').value).getTime(),forecast:$('fc').value,previous:$('pv').value,unit:$('unit').value});load()}catch(e){alert(e.message)}};
+if(PW)login();
+</script></div></body></html>
